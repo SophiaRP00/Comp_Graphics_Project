@@ -38,17 +38,8 @@ async function main() {
         code: shaderCode
     });
 
-    // Buttons
-    const bounceButton = document.getElementById("bouncer");
-    const lightButton = document.getElementById("light");
-
-    if (!bounceButton || !lightButton) {
-        throw new Error("Could not find animation buttons in HTML!");
-    }
-
     // Load marble image
     const imageResponse = await fetch("xamp23.png");
-
     if (!imageResponse.ok) {
         throw new Error("Could not load xamp23.png");
     }
@@ -60,9 +51,7 @@ async function main() {
     const marbleTexture = device.createTexture({
         size: [marbleBitmap.width, marbleBitmap.height],
         format: "rgba8unorm",
-        usage: GPUTextureUsage.TEXTURE_BINDING |
-               GPUTextureUsage.COPY_DST |
-               GPUTextureUsage.RENDER_ATTACHMENT
+        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT
     });
 
     // Copy image into GPU texture
@@ -104,7 +93,6 @@ async function main() {
 
     // Create GPU buffers
     function createGPUBuffer(data, usage) {
-
         const buffer = device.createBuffer({
             size: data.byteLength,
             usage: usage,
@@ -112,7 +100,6 @@ async function main() {
         });
 
         const mapped = buffer.getMappedRange();
-
         new Uint8Array(mapped).set(
             new Uint8Array(
                 data.buffer,
@@ -167,12 +154,10 @@ async function main() {
     let max = [-Infinity, -Infinity, -Infinity];
 
     for (let i = 0; i < vertices.length; i += 4) {
-
         for (let j = 0; j < 3; j++) {
 
             min[j] = Math.min(min[j], vertices[i + j]);
             max[j] = Math.max(max[j], vertices[i + j]);
-
         }
     }
 
@@ -192,9 +177,7 @@ async function main() {
     }
 
     const normalizationScale = 1.8 / size;
-
     for (let i = 0; i < vertices.length; i += 4) {
-
         for (let j = 0; j < 3; j++) {
 
             normalizedVertices[i + j] =
@@ -224,10 +207,9 @@ async function main() {
     );
 
     console.log("GPU buffers created!");
-
+    
     // Model scale
     const s0 = 0.5;
-
     const scaleMatrix = new Float32Array([
         s0, 0,  0,  0,
         0,  s0, 0,  0,
@@ -274,26 +256,11 @@ async function main() {
         viewMatrix
     );
 
-    // Initial animation positions
-    let currentY = -1;
-    let direction = 1;
-    const minY = -1;
-    const maxY = 0.5;
-    const speed = 0.8;
-
-    let previousTime = 0;
-
     // Point light animation
     let lightPosition = [2, 2, -2];
-
     let lightAngle = 0;
     const lightSpeed = 1.0;
-
     let previousLightTime = 0;
-
-    // Animation controls
-    let animationEnabled = false;
-    let animationFrameId = null;
 
     let lightAnimationEnabled = false;
     let lightAnimationFrameId = null;
@@ -309,9 +276,7 @@ async function main() {
 
     // Create teapot render pipeline
     const pipeline = device.createRenderPipeline({
-
         layout: "auto",
-
         vertex: {
             module: shaderModule,
             entryPoint: "vertexMain",
@@ -369,7 +334,6 @@ async function main() {
     const groundPipeline = device.createRenderPipeline({
 
         layout: "auto",
-
         vertex: {
             module: shaderModule,
             entryPoint: "groundVertexMain",
@@ -417,7 +381,6 @@ async function main() {
 
     // Teapot bind group
     const bindGroup = device.createBindGroup({
-
         layout: pipeline.getBindGroupLayout(0),
         entries: [{
             binding: 0,
