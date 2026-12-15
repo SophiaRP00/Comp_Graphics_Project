@@ -27,10 +27,10 @@ async function main() {
     console.log("WebGPU initialized!");
 
     // Load shader
-    const shaderResponse = await fetch("w09_p1.wgsl");
+    const shaderResponse = await fetch("project.wgsl");
 
     if (!shaderResponse.ok) {
-        throw new Error("Could not load w09_p1.wgsl");
+        throw new Error("Could not load project.wgsl");
     }
 
     const shaderCode = await shaderResponse.text();
