@@ -1,3 +1,4 @@
+
 async function main() {
 
     // Initialise WebGPU
@@ -207,7 +208,7 @@ async function main() {
     );
 
     console.log("GPU buffers created!");
-    
+
     // Model scale
     const s0 = 0.5;
     const scaleMatrix = new Float32Array([
@@ -312,7 +313,6 @@ async function main() {
         fragment: {
             module: shaderModule,
             entryPoint: "fragmentMain",
-
             targets: [{
                 format: canvasFormat
             }]
@@ -332,7 +332,6 @@ async function main() {
 
     // Create ground render pipeline
     const groundPipeline = device.createRenderPipeline({
-
         layout: "auto",
         vertex: {
             module: shaderModule,
@@ -394,7 +393,6 @@ async function main() {
     const groundBindGroup = device.createBindGroup({
 
         layout: groundPipeline.getBindGroupLayout(0),
-
         entries: [
             {
                 binding: 0,
@@ -425,12 +423,12 @@ async function main() {
 
     // Update uniform buffer
     function updateUniformBuffer() {
-
+        const currentY = -1 + halfHeight;
         const translationMatrix = new Float32Array([
             1, 0, 0, 0,
             0, 1, 0, 0,
             0, 0, 1, 0,
-            0, currentY + halfHeight, -3, 1
+            0, currentY, -3, 1
         ]);
 
         const modelMatrix = multiplyMatrices(
@@ -518,36 +516,6 @@ async function main() {
         ]);
     }
 
-    // Teapot bouncing animation
-    function animate(timestamp) {
-
-        if (previousTime === 0) {
-            previousTime = timestamp;
-        }
-
-        const deltaTime = (timestamp - previousTime) / 1000;
-        previousTime = timestamp;
-
-        currentY += direction * speed * deltaTime;
-
-        if (currentY >= maxY) {
-            currentY = maxY;
-            direction = -1;
-        }
-
-        if (currentY <= minY) {
-            currentY = minY;
-            direction = 1;
-        }
-
-        updateUniformBuffer();
-        render();
-
-        if (animationEnabled) {
-            animationFrameId = requestAnimationFrame(animate);
-        }
-    }
-
     // Point light circular animation
     function animatePointLight(timestamp) {
 
@@ -586,130 +554,92 @@ async function main() {
     updateUniformBuffer();
     render();
 
-    // Bounce button
-    bounceButton.addEventListener("click", () => {
+    // Camera helper functions
+    function normalize(v) {
+        const length = Math.hypot(
+            v[0],
+            v[1],
+            v[2]
+        );
 
-        animationEnabled = !animationEnabled;
-
-        if (animationEnabled) {
-            previousTime = 0;
-            animationFrameId =
-                requestAnimationFrame(animate);
-
-            bounceButton.textContent = "Stop Bouncing";
-
-        } else {
-
-            cancelAnimationFrame(animationFrameId);
-            bounceButton.textContent = "Bounce";
-        }
-    });
-
-    // Point light button
-    lightButton.addEventListener("click", () => {
-        lightAnimationEnabled = !lightAnimationEnabled;
-
-        if (lightAnimationEnabled) {
-            previousLightTime = 0;
-            lightAnimationFrameId =
-                requestAnimationFrame(animatePointLight);
-
-            lightButton.textContent = "Stop Point Light";
-
-        } else {
-
-            cancelAnimationFrame(lightAnimationFrameId);
-            lightButton.textContent = "Animate Point Light";
-        }
-    });
-
-    console.log("Application ready!");
-}
-
-// Camera helper functions
-function normalize(v) {
-    const length = Math.hypot(
-        v[0],
-        v[1],
-        v[2]
-    );
-
-    return [
-        v[0] / length,
-        v[1] / length,
-        v[2] / length
-    ];
-}
-
-function cross(a, b) {
-    return [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0]
-    ];
-}
-
-function dot(a, b) {
-    return (
-        a[0] * b[0] +
-        a[1] * b[1] +
-        a[2] * b[2]
-    );
-}
-
-// Camera view matrix
-function lookAt(eye, target, up) {
-
-    const zAxis = normalize([
-        eye[0] - target[0],
-        eye[1] - target[1],
-        eye[2] - target[2]
-    ]);
-
-    const xAxis = normalize(cross(up, zAxis));
-    const yAxis = cross(zAxis, xAxis);
-
-    return new Float32Array([
-
-        xAxis[0], yAxis[0], zAxis[0], 0,
-        xAxis[1], yAxis[1], zAxis[1], 0,
-        xAxis[2], yAxis[2], zAxis[2], 0,
-
-        -dot(xAxis, eye),
-        -dot(yAxis, eye),
-        -dot(zAxis, eye),
-        1
-    ]);
-}
-
-// Perspective projection matrix
-function perspective(fov, aspect, near, far) {
-
-    const f = 1 / Math.tan(fov / 2);
-    return new Float32Array([
-
-        f / aspect, 0, 0, 0,
-        0, f, 0, 0,
-        0, 0, far / (near - far), -1,
-        0, 0, (near * far) / (near - far), 0
-
-    ]);
-}
-// Matrix multiplication
-function multiplyMatrices(a, b) {
-    const result = new Float32Array(16);
-    for (let column = 0; column < 4; column++) {
-        for (let row = 0; row < 4; row++) {
-
-            result[column * 4 + row] =
-                a[row] * b[column * 4] +
-                a[4 + row] * b[column * 4 + 1] +
-                a[8 + row] * b[column * 4 + 2] +
-                a[12 + row] * b[column * 4 + 3];
-        }
+        return [
+            v[0] / length,
+            v[1] / length,
+            v[2] / length
+        ];
     }
 
-    return result;
+    function cross(a, b) {
+        return [
+            a[1] * b[2] - a[2] * b[1],
+            a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0]
+        ];
+    }
+
+    function dot(a, b) {
+        return (
+            a[0] * b[0] +
+            a[1] * b[1] +
+            a[2] * b[2]
+        );
+    }
+
+    // Camera view matrix
+    function lookAt(eye, target, up) {
+
+        const zAxis = normalize([
+            eye[0] - target[0],
+            eye[1] - target[1],
+            eye[2] - target[2]
+        ]);
+
+        const xAxis = normalize(cross(up, zAxis));
+        const yAxis = cross(zAxis, xAxis);
+
+        return new Float32Array([
+
+            xAxis[0], yAxis[0], zAxis[0], 0,
+            xAxis[1], yAxis[1], zAxis[1], 0,
+            xAxis[2], yAxis[2], zAxis[2], 0,
+
+            -dot(xAxis, eye),
+            -dot(yAxis, eye),
+            -dot(zAxis, eye),
+            1
+        ]);
+    }
+
+    // Perspective projection matrix
+    function perspective(fov, aspect, near, far) {
+
+        const f = 1 / Math.tan(fov / 2);
+        return new Float32Array([
+
+            f / aspect, 0, 0, 0,
+            0, f, 0, 0,
+            0, 0, far / (near - far), -1,
+            0, 0, (near * far) / (near - far), 0
+
+        ]);
+    }
+
+    // Matrix multiplication
+    function multiplyMatrices(a, b) {
+        const result = new Float32Array(16);
+        for (let column = 0; column < 4; column++) {
+            for (let row = 0; row < 4; row++) {
+
+                result[column * 4 + row] =
+                    a[row] * b[column * 4] +
+                    a[4 + row] * b[column * 4 + 1] +
+                    a[8 + row] * b[column * 4 + 2] +
+                    a[12 + row] * b[column * 4 + 3];
+            }
+        }
+
+        return result;
+    }
 }
 
 // Start application
