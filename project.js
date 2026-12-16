@@ -64,26 +64,26 @@ async function main() {
 
     // Create texture sampler
     const marbleSampler = device.createSampler({
-        addressModeU: "clamp-to-edge",
-        addressModeV: "clamp-to-edge",
+        addressModeU: "repeat",
+        addressModeV: "repeat",
         magFilter: "linear",
         minFilter: "linear"
     });
 
     // Ground quad vertices
     const groundVertices = new Float32Array([
-        -2, -1, -1,
-         2, -1, -1,
-         2, -1, -5,
-        -2, -1, -5
+        -20, -1, 5,
+         20, -1, 5,
+         20, -1, -10,
+        -20, -1, -10
     ]);
 
     // Texture coordinates
     const groundTexCoords = new Float32Array([
         0, 0,
-        1, 0,
-        1, 1,
-        0, 1
+        10, 0,
+        10, 10,
+        0, 10
     ]);
 
     // Ground indices
@@ -210,7 +210,7 @@ async function main() {
     console.log("GPU buffers created!");
 
     // Model scale
-    const s0 = 0.5;
+    const s0 = 0.8;
     const scaleMatrix = new Float32Array([
         s0, 0,  0,  0,
         0,  s0, 0,  0,
@@ -235,8 +235,8 @@ async function main() {
         0.5 * (max[2] - min[2]) * normalizationScale * s0;
 
     // Camera view
-    const eye = [0, -0.5, 0];
-    const target = [0, -0.5, -3];
+    const eye = [0, 0, 1];
+    const target = [0, 0, -3];
 
     const viewMatrix = lookAt(
         eye,
@@ -246,7 +246,7 @@ async function main() {
 
     // Projection matrix
     const projectionMatrix = perspective(
-        Math.PI / 4,
+        65 * Math.PI / 180,
         canvas.width / canvas.height,
         0.1,
         100
