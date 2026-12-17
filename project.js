@@ -26,6 +26,24 @@ async function main() {
     });
 
     console.log("WebGPU initialized!");
+    // Set up event listeners for pause button and height slider
+    const pauseButton = document.getElementById("pauseButton");
+    const heightSlider = document.getElementById("heightSlider");
+
+    let paused = false;
+    let bounceTime = 0;        // only advances while unpaused
+    let previousTime = null;
+
+    pauseButton.addEventListener("click", () => {
+        paused = !paused;
+        pauseButton.textContent = paused ? "Resume" : "Pause";
+        heightSlider.disabled = !paused;
+    });
+
+    // Move the bounce clock to the moment that matches the chosen height
+    heightSlider.addEventListener("input", () => {
+        bounceTime = Math.asin(Number(heightSlider.value)) / 0.5;
+    });
 
     // Load shader
      const shaderCode =
@@ -74,18 +92,17 @@ async function main() {
 
     // Ground quad vertices
     const groundVertices = new Float32Array([
-        -20, -1, 5,
-         20, -1, 5,
-         20, -1, -10,
-        -20, -1, -10
+        -1.5, -1, -1,   // near left
+        1.5, -1, -1,   // near right
+        1.5, -1, -5,   // far right
+        -1.5, -1, -5    // far left
     ]);
-
     // Texture coordinates
     const groundTexCoords = new Float32Array([
         0, 0,
-        10, 0,
-        10, 10,
-        0, 10
+        1, 0,
+        1, 1,
+        0, 1
     ]);
 
     // Ground indices
@@ -237,7 +254,7 @@ async function main() {
         0.5 * (max[2] - min[2]) * normalizationScale * s0;
 
     // Camera view
-    const eye = [0, 5, 10];
+    const eye = [0, 1, 2];
     const target = [0, 0, -3];
 
     const viewMatrix = lookAt(
@@ -256,6 +273,15 @@ async function main() {
 
     const viewProjectionMatrix = multiplyMatrices(
         projectionMatrix,
+        viewMatrix
+    );
+    const groundClipPlane = [0, -1, 0, -1];
+
+    const reflectedViewProjectionMatrix = multiplyMatrices(
+        obliqueProjection(
+            projectionMatrix,
+            planeToCameraSpace(groundClipPlane, viewMatrix, eye)
+        ),
         viewMatrix
     );
 
@@ -402,7 +428,15 @@ async function main() {
     // Create teapot render pipeline
     const pipeline = device.createRenderPipeline(teapotDesc);
     // Create ground render pipeline
-    const groundPipeline = device.createRenderPipeline(groundDesc);
+    const groundPipeline = device.createRenderPipeline({
+        ...groundDesc,
+        depthStencil: {
+            ...groundDesc.depthStencil,
+            depthCompare: "always",
+            stencilFront: testFace,
+            stencilBack: testFace
+        }
+    });
 
     const reflectedPipeline = device.createRenderPipeline({
         ... teapotDesc,
@@ -549,7 +583,7 @@ async function main() {
         // Reflected teapot
         const reflectedCameraData = new Float32Array(36);
 
-        reflectedCameraData.set(viewProjectionMatrix, 0);
+        reflectedCameraData.set(reflectedViewProjectionMatrix, 0);
         reflectedCameraData.set(reflectedModelMatrix, 16);
 
         reflectedCameraData.set([
@@ -656,7 +690,6 @@ async function main() {
         ];
 
         updateUniformBuffer();
-        render();
 
         if (lightAnimationEnabled) {
             lightAnimationFrameId =
@@ -664,13 +697,25 @@ async function main() {
         }
     }
 
-    function animate(timestamp) {
-        const t = timestamp / 1000;
-        teapotPosition[1] = 1 * (-1 + halfHeight + 10 * Math.abs(Math.sin(0.5 * t)));
-        updateUniformBuffer();
-        render();
-        requestAnimationFrame(animate);
+function animate(timestamp) {
+    const deltaTime = previousTime === null ? 0 : (timestamp - previousTime) / 1000;
+    previousTime = timestamp;
+
+    if (!paused) {
+        bounceTime += deltaTime;
     }
+
+    const bounce = Math.abs(Math.sin(0.5 * bounceTime));
+    teapotPosition[1] = 1.8 * (-1 + halfHeight + 2 * bounce);
+
+    if (!paused) {
+        heightSlider.value = bounce;   // slider follows the teapot
+    }
+
+    updateUniformBuffer();
+    render();
+    requestAnimationFrame(animate);
+}
 
     // Initial render
     requestAnimationFrame(animate);
@@ -762,6 +807,40 @@ async function main() {
 
         return result;
     }
+    // Convert a world-space plane [nx, ny, nz, d] to camera space
+    function planeToCameraSpace(plane, view, eye) {
+        const [nx, ny, nz, d] = plane;
+        return [
+            view[0] * nx + view[4] * ny + view[8]  * nz,
+            view[1] * nx + view[5] * ny + view[9]  * nz,
+            view[2] * nx + view[6] * ny + view[10] * nz,
+            nx * eye[0] + ny * eye[1] + nz * eye[2] + d
+        ];
+    }
+
+    // Replace the near plane with the given camera-space plane
+    function obliqueProjection(projection, plane) {
+        // Corner of the far plane opposite the clip plane
+        const q = [
+            Math.sign(plane[0]) / projection[0],
+            Math.sign(plane[1]) / projection[5],
+            -1,
+            (1 + projection[10]) / projection[14]
+        ];
+
+        const scale = 1 / (
+            plane[0] * q[0] + plane[1] * q[1] +
+            plane[2] * q[2] + plane[3] * q[3]
+        );
+
+        // Only the matrix's third row (depth) changes
+        const result = new Float32Array(projection);
+        result[2]  = plane[0] * scale;
+        result[6]  = plane[1] * scale;
+        result[10] = plane[2] * scale;
+        result[14] = plane[3] * scale;
+        return result;
+}
 }
 
 // Start application
