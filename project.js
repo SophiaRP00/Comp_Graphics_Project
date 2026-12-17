@@ -275,6 +275,12 @@ async function main() {
         usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
     });
 
+    // Camera buffer for reflected teapot
+    const reflectedCameraBuffer = device.createBuffer({
+        size: 144,
+        usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
+    });
+
     // Create teapot render pipeline
     const pipeline = device.createRenderPipeline({
         layout: "auto",
@@ -357,12 +363,24 @@ async function main() {
             ]
         },
 
-        fragment: {
+            fragment: {
             module: shaderModule,
             entryPoint: "groundFragmentMain",
 
             targets: [{
-                format: canvasFormat
+                format: canvasFormat,
+                blend: {
+                    color: {
+                        srcFactor: "src-alpha",
+                        dstFactor: "one-minus-src-alpha",
+                        operation: "add"
+                    },
+                    alpha: {
+                        srcFactor: "one",
+                        dstFactor: "one-minus-src-alpha",
+                        operation: "add"
+                    }
+                }
             }]
         },
 
@@ -372,7 +390,7 @@ async function main() {
         },
 
         depthStencil: {
-            depthWriteEnabled: true,
+            depthWriteEnabled: false,
             depthCompare: "less",
             format: "depth24plus"
         }
@@ -385,6 +403,18 @@ async function main() {
             binding: 0,
             resource: {
                 buffer: cameraBuffer
+            }
+        }]
+    });
+
+
+    // Reflected teapot bind group
+    const reflectedBindGroup = device.createBindGroup({
+        layout: pipeline.getBindGroupLayout(0),
+        entries: [{
+            binding: 0,
+            resource: {
+                buffer: reflectedCameraBuffer
             }
         }]
     });
@@ -422,6 +452,15 @@ async function main() {
     });
 
     // Update uniform buffer
+    // Reflection matrix across the ground plane (y = -1)
+    const reflectionMatrix = new Float32Array([
+        1,  0, 0, 0,
+        0, -1, 0, 0,
+        0,  0, 1, 0,
+        0, -2, 0, 1
+    ]);
+
+    // Update uniform buffers
     function updateUniformBuffer() {
         const currentY = -1 + halfHeight;
         const translationMatrix = new Float32Array([
@@ -431,15 +470,30 @@ async function main() {
             0, currentY, -3, 1
         ]);
 
+        // Original teapot model matrix
         const modelMatrix = multiplyMatrices(
             translationMatrix,
             multiplyMatrices(rotationMatrix, scaleMatrix)
         );
 
+        // Reflected teapot model matrix
+        const reflectedModelMatrix = multiplyMatrices(
+            reflectionMatrix,
+            modelMatrix
+        );
+
+        // Reflect the light position across y = -1
+        const reflectedLightPosition = [
+            lightPosition[0],
+            -2 - lightPosition[1],
+            lightPosition[2]
+        ];
+
+        // Original teapot
         const cameraData = new Float32Array(36);
+
         cameraData.set(viewProjectionMatrix, 0);
         cameraData.set(modelMatrix, 16);
-
         cameraData.set([
             lightPosition[0],
             lightPosition[1],
@@ -451,6 +505,25 @@ async function main() {
             cameraBuffer,
             0,
             cameraData
+        );
+
+        // Reflected teapot
+        const reflectedCameraData = new Float32Array(36);
+
+        reflectedCameraData.set(viewProjectionMatrix, 0);
+        reflectedCameraData.set(reflectedModelMatrix, 16);
+
+        reflectedCameraData.set([
+            reflectedLightPosition[0],
+            reflectedLightPosition[1],
+            reflectedLightPosition[2],
+            1.0
+        ], 32);
+
+        device.queue.writeBuffer(
+            reflectedCameraBuffer,
+            0,
+            reflectedCameraData
         );
     }
 
@@ -494,11 +567,12 @@ async function main() {
             "uint16"
         );
 
-        renderPass.drawIndexed(6);
+        //renderPass.drawIndexed(6);
 
-        // Draw teapot
+        // Draw original teapot
         renderPass.setPipeline(pipeline);
         renderPass.setBindGroup(0, bindGroup);
+
         renderPass.setVertexBuffer(0, vertexBuffer);
         renderPass.setVertexBuffer(1, normalBuffer);
         renderPass.setVertexBuffer(2, colorBuffer);
@@ -509,6 +583,17 @@ async function main() {
         );
 
         renderPass.drawIndexed(indices.length);
+
+        // Draw reflected teapot
+        renderPass.setBindGroup(0, reflectedBindGroup);
+        renderPass.drawIndexed(indices.length);
+
+        // Draw transparent ground
+        renderPass.setPipeline(groundPipeline);
+        renderPass.setBindGroup(0, groundBindGroup);
+        renderPass.setVertexBuffer(0, groundVertexBuffer);
+        renderPass.setVertexBuffer(1, groundTexCoordBuffer);
+        renderPass.setIndexBuffer(groundIndexBuffer, "uint16");
         renderPass.end();
 
         device.queue.submit([
@@ -530,11 +615,6 @@ async function main() {
 
         // Update angle
         lightAngle += lightSpeed * deltaTime;
-
-        // Circular path:
-        // Centre (0, 2, -2)
-        // Radius 2
-        // Parallel to XZ-plane
         lightPosition = [
             2 * Math.cos(lightAngle),
             2,

@@ -81,9 +81,11 @@ fn groundVertexMain(input: GroundVertexInput) -> GroundVertexOutput {
 @fragment
 fn groundFragmentMain(input: GroundVertexOutput) -> @location(0) vec4<f32> {
 
-    return textureSample(
+    let marbleColor = textureSample(
         marbleTexture,
         marbleSampler,
         input.texCoord
     );
+
+    return vec4<f32>(marbleColor.rgb, 0.45);
 }
