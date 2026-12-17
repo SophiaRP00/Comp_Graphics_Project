@@ -237,7 +237,7 @@ async function main() {
         0.5 * (max[2] - min[2]) * normalizationScale * s0;
 
     // Camera view
-    const eye = [0, 0, 1];
+    const eye = [0, 5, 10];
     const target = [0, 0, -3];
 
     const viewMatrix = lookAt(
@@ -265,6 +265,9 @@ async function main() {
     const lightSpeed = 1.0;
     let previousLightTime = 0;
 
+    // Teapot movement animation
+    let teapotPosition = [0, -1 + halfHeight, -3];
+
     let lightAnimationEnabled = false;
     let lightAnimationFrameId = null;
 
@@ -283,8 +286,9 @@ async function main() {
         usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST
     });
 
-    // Create teapot render pipeline
-    const pipeline = device.createRenderPipeline({
+    const testFace = { compare: "equal" };
+    // Desciptions for pipelines
+    const teapotDesc = {
         layout: "auto",
         vertex: {
             module: shaderModule,
@@ -334,13 +338,11 @@ async function main() {
         depthStencil: {
             depthWriteEnabled: true,
             depthCompare: "less",
-            format: "depth24plus"
+            format: "depth24plus-stencil8"
         }
-    });
-
-    // Create ground render pipeline
-    const groundPipeline = device.createRenderPipeline({
-        layout: "auto",
+    };
+    const groundDesc = {
+    layout: "auto",
         vertex: {
             module: shaderModule,
             entryPoint: "groundVertexMain",
@@ -394,25 +396,53 @@ async function main() {
         depthStencil: {
             depthWriteEnabled: false,
             depthCompare: "less",
-            format: "depth24plus"
+            format: "depth24plus-stencil8"
+        }
+    };
+    // Create teapot render pipeline
+    const pipeline = device.createRenderPipeline(teapotDesc);
+    // Create ground render pipeline
+    const groundPipeline = device.createRenderPipeline(groundDesc);
+
+    const reflectedPipeline = device.createRenderPipeline({
+        ... teapotDesc,
+        depthStencil: {
+            ...teapotDesc.depthStencil,
+            stencilFront: testFace,
+            stencilBack: testFace
         }
     });
 
-    // Teapot bind group
+    const markFace = {
+        compare: "always",   
+        passOp: "replace" 
+    };
+
+    const markPipeline = device.createRenderPipeline({
+        ...groundDesc,              
+
+        fragment: {
+            ...groundDesc.fragment,      
+            targets: [{
+                format: canvasFormat,
+                writeMask: 0            
+            }]
+        },
+
+        depthStencil: {
+            ...groundDesc.depthStencil, 
+            stencilFront: markFace,
+            stencilBack: markFace
+        }
+    });
     const bindGroup = device.createBindGroup({
         layout: pipeline.getBindGroupLayout(0),
-        entries: [{
-            binding: 0,
-            resource: {
-                buffer: cameraBuffer
-            }
-        }]
+        entries: [{ binding: 0, resource: { buffer: cameraBuffer } }]
     });
-
 
     // Reflected teapot bind group
     const reflectedBindGroup = device.createBindGroup({
-        layout: pipeline.getBindGroupLayout(0),
+        layout: reflectedPipeline.getBindGroupLayout(0),
         entries: [{
             binding: 0,
             resource: {
@@ -441,6 +471,14 @@ async function main() {
         ]
     });
 
+    const markBindGroup = device.createBindGroup({
+    layout: markPipeline.getBindGroupLayout(0),
+    entries: [
+        { binding: 0, resource: { buffer: cameraBuffer } },
+        { binding: 1, resource: marbleTexture.createView() },
+        { binding: 2, resource: marbleSampler }
+    ]
+    });
     // Create depth texture
     const depthTexture = device.createTexture({
 
@@ -449,7 +487,7 @@ async function main() {
             canvas.height
         ],
 
-        format: "depth24plus",
+        format: "depth24plus-stencil8",
         usage: GPUTextureUsage.RENDER_ATTACHMENT
     });
 
@@ -464,12 +502,11 @@ async function main() {
 
     // Update uniform buffers
     function updateUniformBuffer() {
-        const currentY = -1 + halfHeight;
         const translationMatrix = new Float32Array([
             1, 0, 0, 0,
             0, 1, 0, 0,
             0, 0, 1, 0,
-            0, currentY, -3, 1
+            teapotPosition[0], teapotPosition[1], teapotPosition[2], 1
         ]);
 
         // Original teapot model matrix
@@ -552,7 +589,10 @@ async function main() {
 
                 depthClearValue: 1.0,
                 depthLoadOp: "clear",
-                depthStoreOp: "store"
+                depthStoreOp: "store",
+                stencilClearValue: 0,
+                stencilLoadOp: "clear",
+                stencilStoreOp: "store"
             }
         });
 
@@ -566,7 +606,19 @@ async function main() {
         renderPass.drawIndexed(indices.length);
 
          // Draw reflected teapot
+        renderPass.setStencilReference(1);
+        renderPass.setPipeline(markPipeline);
+        renderPass.setBindGroup(0, markBindGroup);
+        renderPass.setVertexBuffer(0, groundVertexBuffer);
+        renderPass.setVertexBuffer(1, groundTexCoordBuffer);
+        renderPass.setIndexBuffer(groundIndexBuffer, "uint16");
+        renderPass.drawIndexed(6);
+        renderPass.setPipeline(reflectedPipeline);
         renderPass.setBindGroup(0, reflectedBindGroup);
+        renderPass.setVertexBuffer(0, vertexBuffer);
+        renderPass.setVertexBuffer(1, normalBuffer);
+        renderPass.setVertexBuffer(2, colorBuffer);
+        renderPass.setIndexBuffer(indexBuffer, "uint32");
         renderPass.drawIndexed(indices.length);
 
         // Draw ground
@@ -612,8 +664,16 @@ async function main() {
         }
     }
 
+    function animate(timestamp) {
+        const t = timestamp / 1000;
+        teapotPosition[1] = 1 * (-1 + halfHeight + 10 * Math.abs(Math.sin(0.5 * t)));
+        updateUniformBuffer();
+        render();
+        requestAnimationFrame(animate);
+    }
+
     // Initial render
-    updateUniformBuffer();
+    requestAnimationFrame(animate);
     render();
 
     // Camera helper functions
