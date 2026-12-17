@@ -567,7 +567,7 @@ async function main() {
             "uint16"
         );
 
-        //renderPass.drawIndexed(6);
+        renderPass.drawIndexed(6);
 
         // Draw original teapot
         renderPass.setPipeline(pipeline);
