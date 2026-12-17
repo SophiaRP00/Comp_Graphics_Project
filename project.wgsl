@@ -87,5 +87,5 @@ fn groundFragmentMain(input: GroundVertexOutput) -> @location(0) vec4<f32> {
         input.texCoord
     );
 
-    return vec4<f32>(marbleColor.rgb, 0.45);
+    return vec4<f32>(marbleColor.rgb, 0.7);
 }

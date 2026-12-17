@@ -28,16 +28,18 @@ async function main() {
     console.log("WebGPU initialized!");
 
     // Load shader
-    const shaderResponse = await fetch("project.wgsl");
+     const shaderCode =
+        await fetch("project.wgsl?v=" + Date.now(),{
+            cache: "no-store"
+        })
+            .then(response => response.text());
+        console.log("Shader loaded: ");
+        console.log(shaderCode);
 
-    if (!shaderResponse.ok) {
-        throw new Error("Could not load project.wgsl");
-    }
-
-    const shaderCode = await shaderResponse.text();
-    const shaderModule = device.createShaderModule({
-        code: shaderCode
-    });
+    const shaderModule =
+        device.createShaderModule({
+            code: shaderCode
+        });
 
     // Load marble image
     const imageResponse = await fetch("xamp23.png");
@@ -532,8 +534,7 @@ async function main() {
         const commandEncoder = device.createCommandEncoder();
         const renderPass = commandEncoder.beginRenderPass({
 
-            colorAttachments: [
-                {
+            colorAttachments: [{
                     view: context.getCurrentTexture().createView(),
                     clearValue: {
                         r: 0.65,
@@ -544,8 +545,7 @@ async function main() {
 
                     loadOp: "clear",
                     storeOp: "store"
-                }
-            ],
+                }],
 
             depthStencilAttachment: {
                 view: depthTexture.createView(),
@@ -556,44 +556,26 @@ async function main() {
             }
         });
 
+        // Draw original teapot
+        renderPass.setPipeline(pipeline);
+        renderPass.setBindGroup(0, bindGroup);
+        renderPass.setVertexBuffer(0, vertexBuffer);
+        renderPass.setVertexBuffer(1, normalBuffer);
+        renderPass.setVertexBuffer(2, colorBuffer);
+        renderPass.setIndexBuffer(indexBuffer, "uint32");
+        renderPass.drawIndexed(indices.length);
+
+         // Draw reflected teapot
+        renderPass.setBindGroup(0, reflectedBindGroup);
+        renderPass.drawIndexed(indices.length);
+
         // Draw ground
         renderPass.setPipeline(groundPipeline);
         renderPass.setBindGroup(0, groundBindGroup);
         renderPass.setVertexBuffer(0, groundVertexBuffer);
         renderPass.setVertexBuffer(1, groundTexCoordBuffer);
-
-        renderPass.setIndexBuffer(
-            groundIndexBuffer,
-            "uint16"
-        );
-
-        renderPass.drawIndexed(6);
-
-        // Draw original teapot
-        renderPass.setPipeline(pipeline);
-        renderPass.setBindGroup(0, bindGroup);
-
-        renderPass.setVertexBuffer(0, vertexBuffer);
-        renderPass.setVertexBuffer(1, normalBuffer);
-        renderPass.setVertexBuffer(2, colorBuffer);
-
-        renderPass.setIndexBuffer(
-            indexBuffer,
-            "uint32"
-        );
-
-        renderPass.drawIndexed(indices.length);
-
-        // Draw reflected teapot
-        renderPass.setBindGroup(0, reflectedBindGroup);
-        renderPass.drawIndexed(indices.length);
-
-        // Draw transparent ground
-        renderPass.setPipeline(groundPipeline);
-        renderPass.setBindGroup(0, groundBindGroup);
-        renderPass.setVertexBuffer(0, groundVertexBuffer);
-        renderPass.setVertexBuffer(1, groundTexCoordBuffer);
         renderPass.setIndexBuffer(groundIndexBuffer, "uint16");
+        renderPass.drawIndexed(6);
         renderPass.end();
 
         device.queue.submit([
